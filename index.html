@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secret Recipe: Registry Forensics Investigation</title>
+<meta name="description" content="A Windows registry forensics investigation of an insider-threat case: findings, method, timeline and recommendations. Ironhack Cybersecurity final project.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<nav class="topbar" aria-label="Sections">
+  <div class="topbar-inner">
+    <a class="brand" href="#top">Secret Recipe</a>
+    <a class="nav" href="#case">Case</a>
+    <a class="nav" href="#method">Method</a>
+    <a class="nav" href="#findings">Findings</a>
+    <a class="nav" href="#table">All answers</a>
+    <a class="nav" href="#timeline">Timeline</a>
+    <a class="nav" href="#analysis">Analysis</a>
+    <a class="nav" href="#recommendations">Recommendations</a>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="eyebrow">Ironhack Cybersecurity · Final project</div>
+  <h1>Secret Recipe</h1>
+  <p class="lead">A Windows registry forensics investigation. The disk showed nothing; six registry hives showed a backdoor account, a VPN, a restricted share and the stolen file.</p>
+  <p class="meta"><span>By Lourenço</span><span>December 2026</span><span>TryHackMe room &ldquo;Secret Recipe&rdquo;</span><span>Registry Explorer v1.6.0.0</span></p>
+
+  <div class="stats" aria-label="Headline findings">
+    <div class="stat"><b>JAMES</b><span>Machine name, 7 local accounts</span></div>
+    <div class="stat alert"><b>bdoor</b><span>Backdoor account, RID 1013</span></div>
+    <div class="stat"><b>343 s</b><span>ProtonVPN in focus</span></div>
+    <div class="stat alert"><b>secret-recipe.pdf</b><span>Opened 2022-10-12 21:02:58</span></div>
+  </div>
+</header>
+
+<main>
+
+<section id="case">
+  <h2>The case</h2>
+  <p>Jasmine owns Coffely, a coffee shop in New York known for its taste. Only she holds the original recipe, and only on her work laptop. Last week James from the IT department was consulted to fix that laptop, and it is suspected he copied the recipe to his own machine.</p>
+  <p>His machine was confiscated and examined, but no traces were found on disk. The security department pulled six registry hives and asked for an examination to determine whether secret files were ever present.</p>
+
+  <div class="callout">
+    <p><strong>Bottom line.</strong> The registry shows the recipe file was opened on the suspect's machine, and that the machine was set up with accounts and tools consistent with data theft. It shows activity, not who was at the keyboard or whether a file left the network. See <a href="#limits">limitations</a>.</p>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Hive</th><th>What it holds</th><th>Used for</th></tr></thead>
+      <tbody>
+        <tr><td><code>SAM</code></td><td>Local user accounts</td><td>Users, RIDs, creation dates, the backdoor</td></tr>
+        <tr><td><code>SYSTEM</code></td><td>Machine configuration</td><td>Computer name, shares, DHCP settings</td></tr>
+        <tr><td><code>SOFTWARE</code></td><td>Installed software, network profiles</td><td>VPN connection and first connection time</td></tr>
+        <tr><td><code>NTUSER.DAT</code></td><td>One user's activity</td><td>Recent files, Run window, searches, executed programs</td></tr>
+        <tr><td><code>SECURITY</code>, <code>UsrClass.dat</code></td><td>Security policy data; per-user class registrations</td><td>Provided; not needed for the lab questions</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <figure>
+    <img src="assets/img/fig01-artifacts-folder.png" alt="Windows file explorer showing the Artifacts folder with six registry hive files" loading="lazy">
+    <figcaption>Figure 1. The Artifacts folder holds the six hives: NTUSER.DAT, SAM, SECURITY, SOFTWARE, SYSTEM and UsrClass.dat.</figcaption>
+  </figure>
+</section>
+
+<section id="method">
+  <h2>Method</h2>
+  <p>The 17 investigation questions were grouped into four phases so the work reads as one investigation instead of a quiz. All six hives were loaded into Registry Explorer, using manual key browsing and its Available bookmarks tab, which decodes common artifacts into readable tables.</p>
+
+  <div class="grid">
+    <div class="card"><h3>1. Who is this machine?</h3><p>Host and accounts. SYSTEM, SAM.</p></div>
+    <div class="card"><h3>2. How could data leave?</h3><p>VPN, shares, DHCP. SOFTWARE, SYSTEM.</p></div>
+    <div class="card"><h3>3. What did he touch?</h3><p>Recent files, Run window, searches. NTUSER.DAT.</p></div>
+    <div class="card"><h3>4. What did he run?</h3><p>Execution counts, focus time, paths. UserAssist.</p></div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Phase</th><th>Artifact</th><th>Hive</th><th>Registry location</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>Computer name</td><td>SYSTEM</td><td><code>ControlSet001\Control\ComputerName\ComputerName</code></td></tr>
+        <tr><td>1</td><td>Accounts, RIDs, creation dates</td><td>SAM</td><td><code>SAM\Domains\Account\Users</code></td></tr>
+        <tr><td>2</td><td>VPN profile, first connection</td><td>SOFTWARE</td><td><code>NetworkList</code> (Known networks view)</td></tr>
+        <tr><td>2</td><td>Shared folders</td><td>SYSTEM</td><td><code>ControlSet001\Services\LanmanServer\Shares</code> (standard location)</td></tr>
+        <tr><td>2</td><td>DHCP address</td><td>SYSTEM</td><td><code>ControlSet001\Services\Tcpip\Parameters\Interfaces</code></td></tr>
+        <tr><td>3</td><td>Recently opened files</td><td>NTUSER.DAT</td><td><code>Software\Microsoft\Windows\CurrentVersion\Explorer\RecentDocs</code></td></tr>
+        <tr><td>3</td><td>Run window commands</td><td>NTUSER.DAT</td><td><code>...\Explorer\RunMRU</code></td></tr>
+        <tr><td>3</td><td>File Explorer searches</td><td>NTUSER.DAT</td><td><code>...\Explorer\WordWheelQuery</code></td></tr>
+        <tr><td>4</td><td>Execution, run count, focus time</td><td>NTUSER.DAT</td><td><code>...\Explorer\UserAssist\{GUID}\Count</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Checks used throughout</h3>
+  <ul>
+    <li>Order artifacts by MRU position, not by value name, because value names are not chronological.</li>
+    <li>Confirm the hive path before trusting a value, since six hives were open at once.</li>
+    <li>Read time labels: the Known networks view labels its times as local, while other views show UTC.</li>
+    <li>For the DHCP address, compare the lease times of the three adapters and take the most recent lease.</li>
+    <li>Cross-check findings across independent artifacts.</li>
+  </ul>
+</section>
+
+<section id="findings">
+  <h2>Findings by phase</h2>
+
+  <h3 id="phase1"><span class="phase-tag">Phase 1</span><br>Who is this machine?</h3>
+  <p>The machine is named <strong>JAMES</strong>, read from the SYSTEM hive (key last written 2022-09-13 22:47:13).</p>
+  <figure>
+    <img src="assets/img/fig02-computer-name.png" alt="Registry Explorer showing the ComputerName key with the value JAMES" loading="lazy">
+    <figcaption>Figure 2. SYSTEM hive, <code>ControlSet001\Control\ComputerName\ComputerName</code>: the ComputerName value is JAMES.</figcaption>
+  </figure>
+  <p>The SAM hive holds seven local accounts: seven RID keys (<code>000001F4</code>, <code>000001F5</code>, <code>000001F7</code>, <code>000001F8</code>, <code>000003F3</code>, <code>000003F4</code>, <code>000003F5</code>), and the Users bookmark shows 7 rows.</p>
+  <ul>
+    <li>The built-in <strong>Administrator</strong> has RID 500 and was created on 2021-03-17 at 14:58:48.</li>
+    <li>RID 1013 (<code>000003F5</code>) is <strong>bdoor</strong>, a backdoor account. Its Names key was last written on 2022-10-04 at 17:03:12.</li>
+    <li>The three newest account keys (RIDs 1011, 1012 and 1013) were written on 2022-10-04 between 16:21 and 17:03, within about 45 minutes. The second is <code>art-test</code>.</li>
+    <li>The Administrator record was last written on 2022-10-12 at 19:26:09, minutes before Everything.exe ran.</li>
+  </ul>
+  <figure>
+    <img src="assets/img/fig03-sam-users.png" alt="Registry Explorer showing the SAM Users and Names keys, including the bdoor account" loading="lazy" style="max-width:675px">
+    <figcaption>Figure 3. SAM hive, <code>Domains\Account\Users</code> and <code>Names</code>. The seven RID keys and the bdoor account are visible.</figcaption>
+  </figure>
+
+  <h3 id="phase2"><span class="phase-tag">Phase 2</span><br>How could data leave?</h3>
+  <p><strong>VPN.</strong> The Known networks view of the SOFTWARE hive lists three network profiles. One is <strong>ProtonVPN</strong>, first and last connected at 2022-10-12 19:52:36, so it was connected exactly once in this record. The other two are wired profiles. This view labels its times as local time.</p>
+  <figure>
+    <img src="assets/img/fig04-known-networks.png" alt="Registry Explorer Known networks table with Network 2, ProtonVPN and Network profiles" loading="lazy">
+    <figcaption>Figure 4. SOFTWARE hive, NetworkList, Known networks view.</figcaption>
+  </figure>
+  <p><strong>Shared folders.</strong> The host exposes three shares. The third is <code>C:\RESTRICTED FILES</code>.</p>
+  <p><strong>DHCP.</strong> Three adapters held DHCP data: two on 10.10.x.x (10.10.44.166 and 10.10.210.64, gateway 10.10.0.1) and one on 172.31.x.x (<strong>172.31.2.197</strong>, mask 255.255.240.0, gateway 172.31.0.1). Comparing their lease times showed 172.31.2.197 had the most recent lease, so it is the last DHCP-assigned address.</p>
+  <figure>
+    <img src="assets/img/fig05-dhcp.png" alt="Registry Explorer NetworkSettings view listing three DHCP addresses" loading="lazy">
+    <figcaption>Figure 5. SYSTEM hive, <code>Tcpip\Parameters\Interfaces</code>.</figcaption>
+  </figure>
+
+  <h3 id="phase3"><span class="phase-tag">Phase 3</span><br>What did the user touch?</h3>
+  <p><strong>Recent documents.</strong> RecentDocs lists 45 entries. The newest by MRU position is <code>case</code> (opened 2022-10-12 21:03:39), followed by <code>RESTRICTED FILES</code>, <strong><code>secret-recipe.pdf</code></strong> (both 21:02:58) and <strong><code>secret-code.txt</code></strong> (21:02:53, the most recent text file). Below them sit <code>Old recipes</code> and five <code>fav-recipe</code> PDFs. The value names are not in time order, so the MRU position was used.</p>
+  <figure>
+    <img src="assets/img/fig06-recentdocs.png" alt="Registry Explorer Recent documents table showing secret-recipe.pdf and secret-code.txt" loading="lazy">
+    <figcaption>Figure 6. NTUSER.DAT, RecentDocs. MRU position 0 is the newest entry.</figcaption>
+  </figure>
+  <p><strong>Run window.</strong> RunMRU holds nine commands. From newest to oldest: <code>ncpa.cpl</code>, <code>pnputil /enum-interfaces</code>, <code>pnputil /enum-devices</code>, <code>resmon</code>, <code>msconfig</code>, <code>wmic</code>, <code>regedit</code>, <code>ipconfig</code>, <code>cmd</code>. The command that enumerates network interfaces is <strong><code>pnputil /enum-interfaces</code></strong>.</p>
+  <figure>
+    <img src="assets/img/fig07-runmru.png" alt="Registry Explorer RunMRU table listing nine commands" loading="lazy">
+    <figcaption>Figure 7. NTUSER.DAT, RunMRU. Position 0 is the most recent command.</figcaption>
+  </figure>
+  <p><strong>File Explorer searches.</strong> WordWheelQuery holds four terms. From oldest to newest: <code>recipes</code>, <code>recipe</code>, <strong><code>netcat</code></strong>, <code>secret files</code> (key last written 2022-10-12 20:59:05). Netcat is the network utility that can transfer files.</p>
+  <figure>
+    <img src="assets/img/fig08-wordwheelquery.png" alt="Registry Explorer WordWheelQuery table with the search terms secret files, netcat, recipe and recipes" loading="lazy">
+    <figcaption>Figure 8. NTUSER.DAT, WordWheelQuery. Position 0 is the newest term.</figcaption>
+  </figure>
+
+  <h3 id="phase4"><span class="phase-tag">Phase 4</span><br>What did the user run?</h3>
+  <p>UserAssist (46 values) records GUI launches, run counts and focus time, with times in UTC.</p>
+  <ul>
+    <li><strong>PowerShell</strong> was launched 3 times (<code>powershell.exe</code>, last run 2022-10-04 16:49:37). PowerShell ISE also shows 3 launches, the last at 2022-10-04 17:01:25, about a minute and a half before the <code>bdoor</code> key was written.</li>
+    <li><strong>Wireshark</strong> is the network monitoring tool the user executed.</li>
+    <li><strong>ProtonVPN</strong> was in focus for <strong>343 seconds</strong> (5 minutes 43 seconds).</li>
+    <li><strong>Everything.exe</strong>, a fast file-search utility, ran once from <code>C:\Users\Administrator\Downloads\tools\Everything\Everything.exe</code> on 2022-10-12 at 19:29:32, with 23 seconds in focus. A portable tool in a Downloads folder suggests it was fetched for a specific purpose, not installed through normal channels.</li>
+  </ul>
+  <figure>
+    <img src="assets/img/fig09-userassist-powershell.png" alt="Registry Explorer UserAssist table filtered on powershell, run counter 3 for both entries" loading="lazy">
+    <figcaption>Figure 9. UserAssist filtered on &ldquo;powershell&rdquo;: a run counter of 3 for powershell.exe and for PowerShell ISE.</figcaption>
+  </figure>
+  <figure>
+    <img src="assets/img/fig10-userassist-everything.png" alt="Registry Explorer UserAssist table filtered on everything showing the full path of Everything.exe" loading="lazy">
+    <figcaption>Figure 10. UserAssist filtered on &ldquo;everything&rdquo;: the full path, a run counter of 1 and 23 seconds in focus.</figcaption>
+  </figure>
+</section>
+
+<section id="table">
+  <h2>All answers</h2>
+  <p>One setup question and 17 investigation questions. Rows marked &ldquo;lab answer&rdquo; have no screenshot on this page.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>#</th><th>Question</th><th>Answer</th><th>Hive</th><th>Evidence</th></tr></thead>
+      <tbody>
+        <tr><td>Setup</td><td>Files in the Artifacts folder</td><td class="hl">6</td><td>Desktop folder</td><td>Figure 1</td></tr>
+        <tr><td>1</td><td>Computer name</td><td class="hl">JAMES</td><td>SYSTEM</td><td>Figure 2</td></tr>
+        <tr><td>2</td><td>Administrator account created</td><td class="hl">2021-03-17 14:58:48</td><td>SAM</td><td>Figure 3</td></tr>
+        <tr><td>3</td><td>Administrator RID</td><td class="hl">500</td><td>SAM</td><td>Figure 3</td></tr>
+        <tr><td>4</td><td>User accounts on the machine</td><td class="hl">7</td><td>SAM</td><td>Figure 3</td></tr>
+        <tr><td>5</td><td>Account with RID 1013</td><td class="hl">bdoor</td><td>SAM</td><td>Figure 3</td></tr>
+        <tr><td>6</td><td>VPN connection</td><td class="hl">ProtonVPN</td><td>SOFTWARE</td><td>Figure 4</td></tr>
+        <tr><td>7</td><td>First VPN connection</td><td class="hl">2022-10-12 19:52:36</td><td>SOFTWARE</td><td>Figure 4</td></tr>
+        <tr><td>8</td><td>Third shared folder</td><td class="hl"><code>C:\RESTRICTED FILES</code></td><td>SYSTEM</td><td>Lab answer</td></tr>
+        <tr><td>9</td><td>Last DHCP-assigned IP</td><td class="hl">172.31.2.197</td><td>SYSTEM</td><td>Figure 5</td></tr>
+        <tr><td>10</td><td>File containing the secret recipe</td><td class="hl">secret-recipe.pdf</td><td>NTUSER.DAT</td><td>Figure 6</td></tr>
+        <tr><td>11</td><td>Run command that enumerates interfaces</td><td class="hl"><code>pnputil /enum-interfaces</code></td><td>NTUSER.DAT</td><td>Figure 7</td></tr>
+        <tr><td>12</td><td>File-transfer tool searched for</td><td class="hl">netcat</td><td>NTUSER.DAT</td><td>Figure 8</td></tr>
+        <tr><td>13</td><td>Most recent text file opened</td><td class="hl">secret-code.txt</td><td>NTUSER.DAT</td><td>Figure 6</td></tr>
+        <tr><td>14</td><td>PowerShell executions</td><td class="hl">3</td><td>NTUSER.DAT</td><td>Figure 9</td></tr>
+        <tr><td>15</td><td>Network monitoring tool executed</td><td class="hl">Wireshark</td><td>NTUSER.DAT</td><td>Lab answer</td></tr>
+        <tr><td>16</td><td>ProtonVPN time in focus</td><td class="hl">343 seconds</td><td>NTUSER.DAT</td><td>Lab answer</td></tr>
+        <tr><td>17</td><td>Path Everything.exe ran from</td><td class="hl"><code>C:\Users\Administrator\Downloads\tools\Everything\Everything.exe</code></td><td>NTUSER.DAT</td><td>Figure 10</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="timeline">
+  <h2>Reconstructed timeline</h2>
+  <p>The account changes cluster on 2022-10-04, and the file activity follows eight days later on 2022-10-12, within about two hours. Registry last-write times approximate when an action happened; they are not exact event times.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Date and time</th><th>Event</th><th>Source</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">2021-03-17 14:58:48</td><td>Administrator account created</td><td>SAM</td></tr>
+        <tr><td class="mono">2022-10-04 16:21:27</td><td>Account key for RID 1011 written</td><td>SAM</td></tr>
+        <tr><td class="mono">2022-10-04 16:49:37</td><td>PowerShell last executed</td><td>UserAssist</td></tr>
+        <tr><td class="mono">2022-10-04 16:51:04</td><td>Account <code>art-test</code> (RID 1012) written</td><td>SAM</td></tr>
+        <tr><td class="mono">2022-10-04 17:01:25</td><td>PowerShell ISE last executed</td><td>UserAssist</td></tr>
+        <tr><td class="mono hl">2022-10-04 17:03:12</td><td class="hl">Backdoor account <code>bdoor</code> (RID 1013) written</td><td>SAM</td></tr>
+        <tr><td class="mono">2022-10-12 19:26:09</td><td>Administrator account record last written</td><td>SAM</td></tr>
+        <tr><td class="mono">2022-10-12 19:29:32</td><td>Everything.exe run from <code>Downloads\tools</code></td><td>UserAssist</td></tr>
+        <tr><td class="mono">2022-10-12 19:52:36</td><td>ProtonVPN connected for the first and only recorded time</td><td>NetworkList</td></tr>
+        <tr><td class="mono">2022-10-12 20:59:05</td><td>Last search (&ldquo;secret files&rdquo;), after &ldquo;recipes&rdquo;, &ldquo;recipe&rdquo; and &ldquo;netcat&rdquo;</td><td>WordWheelQuery</td></tr>
+        <tr><td class="mono">2022-10-12 21:02:53</td><td><code>secret-code.txt</code> opened</td><td>RecentDocs</td></tr>
+        <tr><td class="mono hl">2022-10-12 21:02:58</td><td class="hl"><code>secret-recipe.pdf</code> and <code>RESTRICTED FILES</code> opened</td><td>RecentDocs</td></tr>
+        <tr><td class="mono">2022-10-12 21:03:39</td><td><code>case</code> opened, the newest recent item</td><td>RecentDocs</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="callout">
+    <p><strong>Time zones.</strong> The Known networks view labels its times as local time, while the other artifacts are UTC. The VM's own time zone was not recorded, so the ProtonVPN row may be offset from the rest. Confirm the order of the 2022-10-12 events before presenting it as fact.</p>
+    <p><strong>What the sequence suggests.</strong> On 2022-10-12 the user ran a file-search tool, connected a VPN, searched for the recipe, netcat and &ldquo;secret files&rdquo;, and then opened the recipe PDF and the restricted folder. That order fits preparation, then access. It is a hypothesis built from timestamps, not proof of copying.</p>
+  </div>
+</section>
+
+<section id="analysis">
+  <h2>Analysis and detection</h2>
+  <p>The artifacts map to a familiar insider-threat pattern: persistence, discovery, tooling, then access to the target data. The mapping is interpretive; technique IDs are from general knowledge of MITRE ATT&amp;CK and should be checked at attack.mitre.org before they are quoted.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Observed artifact</th><th>Possible technique</th><th>Strength of evidence</th></tr></thead>
+      <tbody>
+        <tr><td><code>bdoor</code> account (RID 1013)</td><td>T1136.001 Create Account: Local Account</td><td>Strong: the account exists</td></tr>
+        <tr><td>PowerShell and ISE launched 3 times each</td><td>T1059.001 PowerShell</td><td>Moderate: launches recorded, purpose unknown</td></tr>
+        <tr><td><code>ipconfig</code>, <code>pnputil /enum-interfaces</code>, <code>ncpa.cpl</code></td><td>T1016 System Network Configuration Discovery</td><td>Moderate</td></tr>
+        <tr><td>Everything.exe, searches for &ldquo;recipe&rdquo; and &ldquo;secret files&rdquo;</td><td>T1083 File and Directory Discovery</td><td>Moderate</td></tr>
+        <tr><td>Wireshark executed</td><td>T1040 Network Sniffing</td><td>Moderate: execution recorded, captures not seen</td></tr>
+        <tr><td>Search for netcat</td><td>Possible T1048 Exfiltration Over Alternative Protocol</td><td>Weak: searched for, no execution recorded here</td></tr>
+        <tr><td>ProtonVPN connected once</td><td>Possible traffic concealment</td><td>Weak: connection recorded, traffic unknown</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Detection opportunities</h3>
+  <ul>
+    <li>A new local account raises Windows Security event 4720. Alerting on it would have flagged <code>bdoor</code> the day it appeared.</li>
+    <li>A new network share raises event 5142, which covers <code>RESTRICTED FILES</code>.</li>
+    <li>Process-creation logging with command lines (event 4688, or Sysmon) records <code>pnputil</code> and <code>ipconfig</code> commands.</li>
+    <li>Endpoint tools can flag packet-capture software, portable executables run from a Downloads folder, and consumer VPN clients on a corporate machine.</li>
+  </ul>
+  <p><strong>Corroboration.</strong> The <code>RESTRICTED FILES</code> folder appears both as a share (SYSTEM) and as a recently opened item (RecentDocs), and the recipe interest appears in both searches and opened files. Independent agreement turns a single registry value into a finding.</p>
+
+  <h3 id="limits">Limitations</h3>
+  <ul>
+    <li><strong>Attribution.</strong> The user activity comes from one NTUSER.DAT, and the paths point to the <code>Administrator</code> profile. Linking that profile to James as a person needs other evidence, such as logon records.</li>
+    <li><strong>Copying is not shown.</strong> RecentDocs records that a file was opened, not that it was copied. No USB history, network capture or file-transfer record was reviewed.</li>
+    <li><strong>UserAssist counts are minimums.</strong> It only tracks GUI launches.</li>
+    <li><strong>Timestamps are approximate.</strong> Last-write times show when a key changed, and the source machine's time zone is unknown.</li>
+    <li><strong>Tool quirks.</strong> With six hives open, Registry Explorer's status bar sometimes named a different hive than the key on screen, so values should be checked against the hive path.</li>
+    <li><strong>Constructed scenario.</strong> This is a training room, so the findings demonstrate method, not a real case.</li>
+  </ul>
+</section>
+
+<section id="challenge">
+  <h2>Technical challenge and lessons</h2>
+  <p>The main challenge was the tool itself. Registry Explorer is slow to parse hives, and with all six loaded it was easy to lose track of which hive a view belonged to: in several screenshots the status bar named a different hive than the key on screen.</p>
+  <ol>
+    <li>With a slow tool and several data sources, confirm where a value comes from before using it.</li>
+    <li>Order artifacts by MRU position, and read time labels (local versus UTC) before comparing events.</li>
+    <li>When a question has several candidates, such as three adapters with DHCP data, compare the evidence before choosing.</li>
+    <li>Separate what the registry proves from what it only suggests.</li>
+  </ol>
+</section>
+
+<section id="recommendations">
+  <h2>Recommendations</h2>
+  <h3>GRC controls</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Gap seen in the case</th><th>Control</th></tr></thead>
+      <tbody>
+        <tr><td>A backdoor account appeared without notice</td><td>Alert on new local accounts; review accounts on a schedule</td></tr>
+        <tr><td>IT staff worked on the owner's laptop</td><td>Least privilege, ticketed and logged support sessions, no standing access to executive data</td></tr>
+        <tr><td>A consumer VPN ran on a corporate device</td><td>Software allowlisting and a policy on personal VPN clients</td></tr>
+        <tr><td>An unreviewed share exposed <code>RESTRICTED FILES</code></td><td>Share inventory and periodic review</td></tr>
+        <tr><td>Search, capture and transfer tools were available</td><td>Allowlisting, and alerts on packet-capture tools and portable executables</td></tr>
+        <tr><td>Evidence lived only in the registry</td><td>Central logging with retention, so activity survives on a log server</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>An insider-threat policy, clear offboarding rules and regular access reviews tie these together.</p>
+
+  <h3>Cryptography</h3>
+  <p>For a recipe stored as a file, <strong>symmetric encryption</strong> such as AES-256 in an authenticated mode (GCM) is the right fit: fast, standard for data at rest, and a copied file is useless without the key.</p>
+  <p>The key is the weak point, not the algorithm. If the key sits next to the file, or an administrator can read it, encryption does not stop an insider. Protect the key separately: a passphrase run through a key derivation function (Argon2 or PBKDF2), the laptop's TPM, or a managed key service.</p>
+  <p>Asymmetric encryption is needed only when a key must be shared: the AES key is encrypted with the recipient's public key, so no secret has to travel. For one owner on one device it is not required. Encryption and access control work together; neither replaces the other.</p>
+</section>
+
+<section id="next">
+  <h2>Conclusion and next steps</h2>
+  <p>The registry showed what the disk did not: a backdoor account, a VPN, a restricted share, tools for searching and monitoring, and the recipe file opened on the suspect's machine. Together these support a plausible exfiltration story and point investigators to the next evidence to collect: network logs, USB history and disk artifacts.</p>
+  <div class="grid">
+    <div class="card"><h3>GRC</h3><p>Turn the recommendations into control mappings and an insider-threat policy.</p></div>
+    <div class="card"><h3>Cryptography</h3><p>Key management and envelope encryption, since the key is the real problem.</p></div>
+    <div class="card"><h3>Forensics and malware</h3><p>Memory forensics, timeline analysis with EZ Tools, malware analysis.</p></div>
+    <div class="card"><h3>Detection</h3><p>Write alerts for the events listed above, so the next case is flagged as it happens.</p></div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <p>Built as a learning project from the TryHackMe room <a href="https://tryhackme.com/room/registry4n6">Secret Recipe</a>. Analysis used Registry Explorer and the EZ Tools suite by Eric Zimmerman. All findings come from the lab's six registry hives; the scenario is fictional.</p>
+</footer>
+
+</body>
+</html>

@@ -1,34 +1,38 @@
+
 # Secret Recipe: Registry Forensics Investigation
 
-A Windows registry forensics investigation of an insider-threat case, written up as a project page.
-Final project for the Ironhack Cybersecurity bootcamp, based on the TryHackMe room
-[Secret Recipe](https://tryhackme.com/room/registry4n6).
+**Read the full report: https://lm-seabra.github.io/secret-recipe-registry-forensics/**
 
-**What it covers**
+An insider-threat investigation based on Windows registry evidence. I analysed six registry hives from a suspect's laptop, rebuilt a timeline of his activity and documented the findings. This is the final project of my Ironhack Cybersecurity bootcamp, built on the TryHackMe room [Secret Recipe](https://tryhackme.com/room/registry4n6).
 
-- The case: a trusted IT employee, a secret recipe, and a disk that showed nothing
-- Method: four investigation phases across six registry hives, using Registry Explorer
-- Findings with screenshots, a full answer table and a reconstructed timeline
-- Analysis: MITRE ATT&CK mapping, detection opportunities and limitations
-- Recommendations for GRC controls and cryptography
+## The case
 
-## Publish it with GitHub Pages
+A trusted IT employee is suspected of stealing a secret recipe. The disk shows nothing obvious, so the evidence has to come from the registry: what ran, what was opened, what was searched and which accounts exist.
 
-1. Create a new public repository on GitHub, for example `secret-recipe-registry-forensics`.
-2. Upload the contents of this folder (`index.html`, `assets/`, `.nojekyll`, `README.md`) to the repository root.
-3. In the repository, open **Settings → Pages**. Under **Build and deployment**, choose **Deploy from a branch**, select the `main` branch and the `/ (root)` folder, then save.
-4. After a minute or two the site is live at `https://<your-username>.github.io/secret-recipe-registry-forensics/`.
+## What I found
 
-## Structure
+- **Backdoor account.** A local account named `bdoor` (RID 1013) was created on 2022-10-04, alongside `art-test` (RID 1012), on a machine named JAMES with 7 local accounts in total.
+- **VPN use.** ProtonVPN was connected once, on 2022-10-12, for about 6 minutes in focus.
+- **Restricted share.** A third network share points to `C:\RESTRICTED FILES`.
+- **Searches and files.** The suspect searched for "recipes", "recipe", "netcat" and "secret files", and opened `secret-recipe.pdf` and `secret-code.txt` shortly before a newest-opened file called `case`.
+- **Tools run.** PowerShell (three entries including ISE), Wireshark, and Everything.exe, which ran once from the Administrator's Downloads folder.
 
-```
-index.html          the page
-assets/style.css    styles
-assets/img/         screenshots (Figures 1 to 10)
-.nojekyll           tells GitHub Pages to serve the files as they are
-```
+## Method
 
-## Notes
+Four phases across the SAM, SYSTEM, SOFTWARE and NTUSER.DAT hives, using Registry Explorer v1.6.0.0: accounts, network and system configuration, user activity, and execution evidence. The report maps the behaviour to MITRE ATT&CK, lists detection opportunities and states what the evidence cannot prove.
+
+## Limits
 
 - The scenario is fictional and comes from a training lab. The findings demonstrate method, not a real case.
 - Registry evidence shows activity on a machine. It does not show who was at the keyboard or whether data left the network.
+- The lab VM's time zone was not recorded, so timestamps are reported as the registry shows them.
+
+## Files
+
+```
+index.html          the report page
+assets/style.css    styles
+assets/img/         screenshots (Figures 1 to 10)
+```
+
+Author: Lourenço Seabra
